@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+
+import '../models/menu_item.dart';
+import '../utils/currency_formatter.dart';
+
+class MenuItemCard extends StatelessWidget {
+  const MenuItemCard({
+    super.key,
+    required this.item,
+    required this.quantity,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final MenuItem item;
+  final int quantity;
+  final VoidCallback onAdd;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF2E241A),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            _buildMenuIcon(),
+            const SizedBox(height: 6),
+            Text(
+              item.name,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFF8F2E8),
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              formatCurrency(item.price),
+              style: const TextStyle(color: Color(0xFF9C8C7B), fontSize: 16),
+            ),
+            const Spacer(),
+            if (quantity == 0)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: onAdd,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFE5C97B),
+                    foregroundColor: const Color(0xFF1A120E),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    '+ Tambah',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _qtyButton(icon: Icons.remove, onPressed: onRemove),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      '$quantity',
+                      style: const TextStyle(
+                        color: Color(0xFFF5E8D2),
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  _qtyButton(icon: Icons.add, onPressed: onAdd),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenuIcon() {
+    // Try to load image if imagePath is provided
+    if (item.imagePath != null) {
+      return SizedBox(
+        width: 50,
+        height: 50,
+        child: Image.asset(
+          item.imagePath!,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            // Fallback to icon if image fails to load
+            return Icon(item.iconData, size: 34, color: const Color(0xFFE5C97B));
+          },
+        ),
+      );
+    }
+    // Use icon if no imagePath
+    return Icon(item.iconData, size: 34, color: const Color(0xFFE5C97B));
+  }
+
+  Widget _qtyButton({required IconData icon, required VoidCallback onPressed}) {
+    return SizedBox(
+      width: 34,
+      height: 34,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(color: Color(0xFF1A120E), shape: BoxShape.circle),
+        child: IconButton(
+          onPressed: onPressed,
+          splashRadius: 16,
+          padding: EdgeInsets.zero,
+          icon: Icon(icon, size: 20, color: const Color(0xFFE5C97B)),
+        ),
+      ),
+    );
+  }
+}
