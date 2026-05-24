@@ -25,24 +25,28 @@ class MenuItemCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         child: Column(
           children: [
             _buildMenuIcon(),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               item.name,
               textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Color(0xFFF8F2E8),
-                fontSize: 18,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               formatCurrency(item.price),
-              style: const TextStyle(color: Color(0xFF9C8C7B), fontSize: 16),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFF9C8C7B), fontSize: 13),
             ),
             const Spacer(),
             if (quantity == 0)
@@ -53,13 +57,18 @@ class MenuItemCard extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFE5C97B),
                     foregroundColor: const Color(0xFF1A120E),
+                    minimumSize: const Size.fromHeight(32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   child: const Text(
                     '+ Tambah',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
               )
@@ -92,8 +101,8 @@ class MenuItemCard extends StatelessWidget {
     // Try to load image if imagePath is provided
     if (item.imagePath != null) {
       return SizedBox(
-        width: 50,
-        height: 50,
+        width: 54,
+        height: 44,
         child: Image.asset(
           item.imagePath!,
           fit: BoxFit.contain,

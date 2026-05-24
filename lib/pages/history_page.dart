@@ -43,13 +43,13 @@ class HistoryPage extends StatelessWidget {
                   Icon(
                     Icons.history_rounded,
                     size: 64,
-                    color: Colors.white.withValues(alpha: 0.3),
+                    color: Colors.white.withOpacity( 0.3),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Belum ada riwayat pesanan',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: Colors.white.withOpacity( 0.5),
                       fontSize: 16,
                     ),
                   ),
@@ -70,7 +70,7 @@ class HistoryPage extends StatelessWidget {
                     color: const Color(0xFF1A120E),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.1),
+                      color: Colors.white.withOpacity( 0.1),
                       width: 1,
                     ),
                   ),
@@ -116,7 +116,7 @@ class HistoryPage extends StatelessWidget {
                           Text(
                             'Item Pesanan:',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
+                              color: Colors.white.withOpacity( 0.6),
                               fontSize: 12,
                             ),
                           ),
@@ -134,7 +134,7 @@ class HistoryPage extends StatelessWidget {
                                 child: Text(
                                   '• $itemName x$itemQty - ${formatCurrency(itemPrice * itemQty)}',
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
+                                    color: Colors.white.withOpacity( 0.7),
                                     fontSize: 13,
                                   ),
                                 ),
@@ -150,14 +150,14 @@ class HistoryPage extends StatelessWidget {
                           Text(
                             'Subtotal: ${formatCurrency(order.subtotal)}',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
+                              color: Colors.white.withOpacity( 0.6),
                               fontSize: 12,
                             ),
                           ),
                           Text(
                             'Pajak: ${formatCurrency(order.tax)}',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
+                              color: Colors.white.withOpacity( 0.6),
                               fontSize: 12,
                             ),
                           ),
@@ -171,3 +171,4 @@ class HistoryPage extends StatelessWidget {
     );
   }
 }
+

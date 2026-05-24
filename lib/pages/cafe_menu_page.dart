@@ -39,25 +39,13 @@ class _CafeMenuPageState extends State<CafeMenuPage> {
       backgroundColor: const Color(0xFF120D0B),
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A120E),
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Kopi Nusantara',
-              style: TextStyle(
-                color: Color(0xFFE5C97B),
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              'Pilih Menu',
-              style: TextStyle(
-                color: Color(0xFFA79B8D),
-                fontSize: 13,
-              ),
-            ),
-          ],
+        title: const Text(
+          'Pilih Menu',
+          style: TextStyle(
+            color: Color(0xFFE5C97B),
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         elevation: 0,
       ),
@@ -92,7 +80,7 @@ class _CafeMenuPageState extends State<CafeMenuPage> {
                   crossAxisCount: 3,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
-                  childAspectRatio: 0.9,
+                  childAspectRatio: 0.68,
                 ),
                 itemBuilder: (context, index) {
                   final item = _filteredMenu[index];

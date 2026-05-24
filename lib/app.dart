@@ -332,7 +332,7 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                 activeIcon: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE5C97B).withValues(alpha: 0.2),
+                    color: const Color(0xFFE5C97B).withOpacity( 0.2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(Icons.restaurant_menu_rounded),
@@ -344,7 +344,7 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                 activeIcon: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE5C97B).withValues(alpha: 0.2),
+                    color: const Color(0xFFE5C97B).withOpacity( 0.2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Badge(
@@ -359,7 +359,7 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                 activeIcon: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE5C97B).withValues(alpha: 0.2),
+                    color: const Color(0xFFE5C97B).withOpacity( 0.2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(Icons.history_rounded),

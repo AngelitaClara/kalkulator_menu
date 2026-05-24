@@ -67,6 +67,10 @@ flutter:
   assets:
     - assets/images/
     - assets/images/menu/
+    - assets/images/menu/Kopi/
+    - assets/images/menu/Non-Kopi/
+    - assets/images/menu/Makanan/
+    - assets/images/menu/Snack/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -64,9 +64,16 @@ class _OrderPageState extends State<OrderPage> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2D2117),
                 foregroundColor: const Color(0xFFE5C97B),
-                disabledBackgroundColor: const Color(0xFF2D2117).withValues(alpha: 0.5),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                disabledBackgroundColor: const Color(
+                  0xFF2D2117,
+                ).withOpacity(0.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               icon: const Icon(Icons.restart_alt_rounded, size: 18),
               label: const Text('Reset', style: TextStyle(fontSize: 13)),
@@ -82,13 +89,13 @@ class _OrderPageState extends State<OrderPage> {
                   Icon(
                     Icons.shopping_cart_outlined,
                     size: 64,
-                    color: Colors.white.withValues(alpha: 0.3),
+                    color: Colors.white.withOpacity(0.3),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Keranjang Anda Kosong',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: Colors.white.withOpacity(0.5),
                       fontSize: 16,
                     ),
                   ),
@@ -102,7 +109,7 @@ class _OrderPageState extends State<OrderPage> {
                     padding: const EdgeInsets.all(16),
                     itemCount: _orderedItems.length,
                     separatorBuilder: (context, index) =>
-                        Divider(color: Colors.white.withValues(alpha: 0.1)),
+                        Divider(color: Colors.white.withOpacity(0.1)),
                     itemBuilder: (context, index) {
                       final item = _orderedItems[index];
                       final qty = widget.cart[item.id] ?? 0;
@@ -127,7 +134,7 @@ class _OrderPageState extends State<OrderPage> {
                                   Text(
                                     formatCurrency(item.price),
                                     style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.6),
+                                      color: Colors.white.withOpacity(0.6),
                                       fontSize: 13,
                                     ),
                                   ),
@@ -151,13 +158,16 @@ class _OrderPageState extends State<OrderPage> {
                                           child: Icon(
                                             Icons.remove,
                                             size: 16,
-                                          color: Colors.white.withValues(alpha: 0.7),
+                                            color: Colors.white.withOpacity(
+                                              0.7,
+                                            ),
                                           ),
                                         ),
                                       ),
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 10),
+                                          horizontal: 10,
+                                        ),
                                         child: Text(
                                           '$qty',
                                           style: const TextStyle(
@@ -173,7 +183,9 @@ class _OrderPageState extends State<OrderPage> {
                                           child: Icon(
                                             Icons.add,
                                             size: 16,
-                                          color: Colors.white.withValues(alpha: 0.7),
+                                            color: Colors.white.withOpacity(
+                                              0.7,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -201,8 +213,8 @@ class _OrderPageState extends State<OrderPage> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF1F160F),
                     border: Border(
-                        top:
-                            BorderSide(color: Colors.white.withValues(alpha: 0.08))),
+                      top: BorderSide(color: Colors.white.withOpacity(0.08)),
+                    ),
                   ),
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
                   child: Column(
@@ -249,10 +261,7 @@ class _OrderPageState extends State<OrderPage> {
                           ),
                         ],
                       ),
-                      const Divider(
-                        color: Color(0xFFA79B8D),
-                        height: 20,
-                      ),
+                      const Divider(color: Color(0xFFA79B8D), height: 20),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -279,8 +288,9 @@ class _OrderPageState extends State<OrderPage> {
                         width: double.infinity,
                         height: 48,
                         child: FilledButton.icon(
-                          onPressed:
-                              _totalItems == 0 ? null : widget.onCheckout,
+                          onPressed: _totalItems == 0
+                              ? null
+                              : widget.onCheckout,
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFFE5C97B),
                             foregroundColor: const Color(0xFF1A120E),
