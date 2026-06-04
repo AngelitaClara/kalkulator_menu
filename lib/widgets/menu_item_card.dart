@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/menu_item.dart';
@@ -73,23 +75,26 @@ class MenuItemCard extends StatelessWidget {
                 ),
               )
             else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _qtyButton(icon: Icons.remove, onPressed: onRemove),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      '$quantity',
-                      style: const TextStyle(
-                        color: Color(0xFFF5E8D2),
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+              SizedBox(
+                width: double.infinity,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _qtyButton(icon: Icons.remove, onPressed: onRemove),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        '$quantity',
+                        style: const TextStyle(
+                          color: Color(0xFFF5E8D2),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  _qtyButton(icon: Icons.add, onPressed: onAdd),
-                ],
+                    _qtyButton(icon: Icons.add, onPressed: onAdd),
+                  ],
+                ),
               ),
           ],
         ),
@@ -100,15 +105,37 @@ class MenuItemCard extends StatelessWidget {
   Widget _buildMenuIcon() {
     // Try to load image if imagePath is provided
     if (item.imagePath != null) {
+      final imagePath = item.imagePath!;
+      if (imagePath.startsWith('assets/')) {
+        return SizedBox(
+          width: 54,
+          height: 44,
+          child: Image.asset(
+            imagePath,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return Icon(
+                item.iconData,
+                size: 34,
+                color: const Color(0xFFE5C97B),
+              );
+            },
+          ),
+        );
+      }
+
       return SizedBox(
         width: 54,
         height: 44,
-        child: Image.asset(
-          item.imagePath!,
+        child: Image.file(
+          File(imagePath),
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {
-            // Fallback to icon if image fails to load
-            return Icon(item.iconData, size: 34, color: const Color(0xFFE5C97B));
+            return Icon(
+              item.iconData,
+              size: 34,
+              color: const Color(0xFFE5C97B),
+            );
           },
         ),
       );
@@ -122,7 +149,10 @@ class MenuItemCard extends StatelessWidget {
       width: 34,
       height: 34,
       child: DecoratedBox(
-        decoration: const BoxDecoration(color: Color(0xFF1A120E), shape: BoxShape.circle),
+        decoration: const BoxDecoration(
+          color: Color(0xFF1A120E),
+          shape: BoxShape.circle,
+        ),
         child: IconButton(
           onPressed: onPressed,
           splashRadius: 16,

@@ -3,6 +3,7 @@ class User {
   final String email;
   final String password;
   final String role; // 'admin' atau 'kasir'
+  final String businessName;
   final DateTime createdAt;
 
   User({
@@ -10,6 +11,7 @@ class User {
     required this.email,
     required this.password,
     required this.role,
+    required this.businessName,
     required this.createdAt,
   });
 
@@ -19,6 +21,7 @@ class User {
       'email': email,
       'password': password,
       'role': role,
+      'business_name': businessName,
       'created_at': createdAt.toIso8601String(),
     };
   }
@@ -29,6 +32,7 @@ class User {
       email: map['email'] as String,
       password: map['password'] as String,
       role: map['role'] as String,
+      businessName: map['business_name'] as String? ?? 'Kalkulator Menu',
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }

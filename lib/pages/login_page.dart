@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../models/user.dart';
 import '../services/auth_service.dart';
 
 class LoginPage extends StatefulWidget {
-  final Function(String, String) onLoginSuccess;
+  final Function(User) onLoginSuccess;
 
   const LoginPage({
     super.key,
@@ -48,7 +49,7 @@ class _LoginPageState extends State<LoginPage> {
     final user = await _authService.login(email, password);
 
     if (user != null) {
-      widget.onLoginSuccess(email, user.role);
+      widget.onLoginSuccess(user);
     } else {
       setState(() {
         _errorMessage = 'Email atau password salah';
@@ -70,7 +71,7 @@ class _LoginPageState extends State<LoginPage> {
                 SizedBox(height: MediaQuery.of(context).size.height * 0.1),
                 // Logo/Title
                 Text(
-                  'Kopi Nusantara',
+                  'Kalkulator Menu',
                   style: Theme.of(context).textTheme.displaySmall?.copyWith(
                     color: const Color(0xFFE5C97B),
                     fontWeight: FontWeight.bold,
@@ -232,6 +233,7 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  final _businessNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -245,6 +247,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   void dispose() {
+    _businessNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -259,10 +262,14 @@ class _RegisterPageState extends State<RegisterPage> {
     });
 
     final email = _emailController.text.trim();
+    final businessName = _businessNameController.text.trim();
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
-    if (email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
+    if (businessName.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty ||
+        confirmPassword.isEmpty) {
       setState(() {
         _errorMessage = 'Semua field harus diisi';
         _isLoading = false;
@@ -294,7 +301,12 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    final success = await _authService.register(email, password, _selectedRole);
+    final success = await _authService.register(
+      email,
+      password,
+      _selectedRole,
+      businessName,
+    );
 
     if (success) {
       setState(() {
@@ -336,6 +348,31 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.all(24.0),
             child: Column(
               children: [
+                // Business name field
+                TextField(
+                  controller: _businessNameController,
+                  decoration: InputDecoration(
+                    hintText: 'Nama Usaha',
+                    prefixIcon: const Icon(
+                      Icons.storefront,
+                      color: Color(0xFFE5C97B),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFF1A120E),
+                    hintStyle: const TextStyle(color: Color(0xFFA79B8D)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFF3A3330)),
+                    ),
+                  ),
+                  style: const TextStyle(color: Color(0xFFE5C97B)),
+                  textCapitalization: TextCapitalization.words,
+                ),
+                const SizedBox(height: 16),
+
                 // Email field
                 TextField(
                   controller: _emailController,
@@ -417,6 +454,41 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   ),
                   style: const TextStyle(color: Color(0xFFE5C97B)),
+                ),
+                const SizedBox(height: 16),
+
+                // Role field
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedRole,
+                  dropdownColor: const Color(0xFF1A120E),
+                  iconEnabledColor: const Color(0xFFE5C97B),
+                  items: const [
+                    DropdownMenuItem(value: 'kasir', child: Text('Kasir')),
+                    DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _selectedRole = value);
+                    }
+                  },
+                  style: const TextStyle(color: Color(0xFFE5C97B)),
+                  decoration: InputDecoration(
+                    hintText: 'Role',
+                    prefixIcon: const Icon(
+                      Icons.badge_outlined,
+                      color: Color(0xFFE5C97B),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFF1A120E),
+                    hintStyle: const TextStyle(color: Color(0xFFA79B8D)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFF3A3330)),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
 

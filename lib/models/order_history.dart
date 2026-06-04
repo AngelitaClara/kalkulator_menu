@@ -1,5 +1,6 @@
 class OrderHistory {
   final int? id;
+  final int? userId;
   final String items; // JSON string of ordered items
   final int subtotal;
   final int tax;
@@ -9,6 +10,7 @@ class OrderHistory {
 
   OrderHistory({
     this.id,
+    this.userId,
     required this.items,
     required this.subtotal,
     required this.tax,
@@ -20,6 +22,7 @@ class OrderHistory {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      if (userId != null) 'user_id': userId,
       'items': items,
       'subtotal': subtotal,
       'tax': tax,
@@ -32,6 +35,7 @@ class OrderHistory {
   factory OrderHistory.fromMap(Map<String, dynamic> map) {
     return OrderHistory(
       id: map['id'] as int?,
+      userId: map['user_id'] as int?,
       items: map['items'] as String,
       subtotal: map['subtotal'] as int,
       tax: map['tax'] as int,

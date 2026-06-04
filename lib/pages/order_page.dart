@@ -51,7 +51,7 @@ class _OrderPageState extends State<OrderPage> {
           'Pesanan',
           style: TextStyle(
             color: Color(0xFFE5C97B),
-            fontSize: 28,
+            fontSize: 24,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -234,8 +234,8 @@ class _OrderPageState extends State<OrderPage> {
                             formatCurrency(widget.subtotal),
                             style: const TextStyle(
                               color: Color(0xFFE5C97B),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],

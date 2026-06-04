@@ -10,7 +10,12 @@ class AuthService {
     return sha256.convert(utf8.encode(password)).toString();
   }
 
-  Future<bool> register(String email, String password, String role) async {
+  Future<bool> register(
+    String email,
+    String password,
+    String role,
+    String businessName,
+  ) async {
     try {
       // Check if email already exists
       final existingUser = await _databaseHelper.getUserByEmail(email);
@@ -23,6 +28,7 @@ class AuthService {
         email: email,
         password: hashedPassword,
         role: role,
+        businessName: businessName,
         createdAt: DateTime.now(),
       );
 

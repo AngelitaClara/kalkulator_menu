@@ -14,8 +14,10 @@ class ReceiptDialog extends StatelessWidget {
     required this.total,
     required this.taxPercent,
     required this.onPrint,
+    this.businessName = 'Kalkulator Menu',
   });
 
+  final String businessName;
   final String dateText;
   final List<MenuItem> orderedItems;
   final Map<String, int> cart;
@@ -45,18 +47,18 @@ class ReceiptDialog extends StatelessWidget {
                 color: Color(0xFFE5C97B),
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              child: const Column(
+              child: Column(
                 children: [
                   Text(
-                    'Kopi Nusantara',
-                    style: TextStyle(
+                    businessName,
+                    style: const TextStyle(
                       color: Color(0xFF1A120E),
                       fontSize: 30,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  SizedBox(height: 6),
-                  Text(
+                  const SizedBox(height: 6),
+                  const Text(
                     'STRUK PESANAN',
                     style: TextStyle(
                       color: Color(0xFF1A120E),
