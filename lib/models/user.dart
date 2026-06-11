@@ -1,10 +1,11 @@
 class User {
-  final int? id;
+  final String? id;
   final String email;
   final String password;
   final String role; // 'admin' atau 'kasir'
   final String businessName;
-  final DateTime createdAt;
+  final String businessAddress;
+  final DateTime? createdAt;
 
   User({
     this.id,
@@ -12,7 +13,8 @@ class User {
     required this.password,
     required this.role,
     required this.businessName,
-    required this.createdAt,
+    this.businessAddress = '',
+    this.createdAt,
   });
 
   Map<String, dynamic> toMap() {
@@ -22,18 +24,22 @@ class User {
       'password': password,
       'role': role,
       'business_name': businessName,
-      'created_at': createdAt.toIso8601String(),
+      'business_address': businessAddress,
+      'created_at': createdAt?.toIso8601String(),
     };
   }
 
   factory User.fromMap(Map<String, dynamic> map) {
     return User(
-      id: map['id'] as int?,
+      id: map['id']?.toString(),
       email: map['email'] as String,
       password: map['password'] as String,
       role: map['role'] as String,
       businessName: map['business_name'] as String? ?? 'Kalkulator Menu',
-      createdAt: DateTime.parse(map['created_at'] as String),
+      businessAddress: map['business_address'] as String? ?? '',
+      createdAt: map['created_at'] == null
+          ? null
+          : DateTime.tryParse(map['created_at'].toString()),
     );
   }
 }

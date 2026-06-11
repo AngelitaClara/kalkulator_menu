@@ -1,22 +1,31 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../data/menu_data.dart';
 import '../models/menu_item.dart';
-import '../services/database_helper.dart';
+import '../services/supabase/supabase_services.dart';
 
 class MenuManagementPage extends StatefulWidget {
-  const MenuManagementPage({super.key, this.userId});
+  const MenuManagementPage({
+    super.key,
+    this.userId,
+    this.taxPercent = 10,
+    this.onTaxChanged,
+    this.onMenuChanged,
+  });
 
-  final int? userId;
+  final String? userId;
+  final int taxPercent;
+  final ValueChanged<int>? onTaxChanged;
+  final Future<void> Function()? onMenuChanged;
 
   @override
   State<MenuManagementPage> createState() => MenuManagementPageState();
 }
 
 class MenuManagementPageState extends State<MenuManagementPage> {
-  final DatabaseHelper _databaseHelper = DatabaseHelper();
   List<MenuItem> _menuItems = [];
   bool _isLoading = true;
 
@@ -29,14 +38,23 @@ class MenuManagementPageState extends State<MenuManagementPage> {
   Future<void> _loadMenuItems() async {
     setState(() => _isLoading = true);
     try {
-      final items = await _databaseHelper.getAllMenuItems(
-        userId: widget.userId,
-      );
+      List<MenuItem> items = [];
+
+      // Load from Supabase if userId is available
+      if (widget.userId != null && widget.userId!.isNotEmpty) {
+        print('Loading menu items for userId: ${widget.userId}');
+        items = await SupabaseServices.menuService.getAllMenuItems(
+          userId: widget.userId,
+        );
+        print('Loaded ${items.length} menu items');
+      }
+
       setState(() {
         _menuItems = items;
         _isLoading = false;
       });
     } catch (e) {
+      print('Error loading menu items: $e');
       setState(() => _isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -56,10 +74,18 @@ class MenuManagementPageState extends State<MenuManagementPage> {
       context: context,
       builder: (context) => MenuFormDialog(
         existingItem: existingItem,
+        userId: widget.userId,
         onSave: (item) async {
           try {
             if (existingItem != null) {
-              await _databaseHelper.updateMenu(item);
+              // Update ke Supabase
+              final updated = await SupabaseServices.menuService.updateMenu(
+                item,
+              );
+              if (!updated) {
+                throw Exception('Gagal mengubah menu di Supabase');
+              }
+
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -71,10 +97,19 @@ class MenuManagementPageState extends State<MenuManagementPage> {
             } else {
               final newItem = widget.userId == null
                   ? item
-                  : item.copyWith(id: 'u${widget.userId}_${item.id}');
-              await _databaseHelper.insertMenu(
-                newItem.copyWith(userId: widget.userId),
+                  : item.copyWith(
+                      id: 'u${widget.userId}_${item.id}',
+                      userId: widget.userId,
+                    );
+
+              // Insert ke Supabase
+              final inserted = await SupabaseServices.menuService.insertMenu(
+                newItem,
               );
+              if (!inserted) {
+                throw Exception('Gagal menyimpan menu ke Supabase');
+              }
+
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -85,6 +120,7 @@ class MenuManagementPageState extends State<MenuManagementPage> {
               }
             }
             await _loadMenuItems();
+            await widget.onMenuChanged?.call();
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -126,7 +162,14 @@ class MenuManagementPageState extends State<MenuManagementPage> {
             onPressed: () async {
               Navigator.pop(context);
               try {
-                await _databaseHelper.deleteMenu(item.id);
+                // Hapus dari Supabase
+                final deleted = await SupabaseServices.menuService.deleteMenu(
+                  item.id,
+                );
+                if (!deleted) {
+                  throw Exception('Gagal menghapus menu dari Supabase');
+                }
+
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -135,7 +178,8 @@ class MenuManagementPageState extends State<MenuManagementPage> {
                     ),
                   );
                 }
-                _loadMenuItems();
+                await _loadMenuItems();
+                await widget.onMenuChanged?.call();
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -154,18 +198,27 @@ class MenuManagementPageState extends State<MenuManagementPage> {
     );
   }
 
-  void _initializeDefaultMenu() {
-    showDialog(
+  Future<void> _showTaxDialog() async {
+    final controller = TextEditingController(
+      text: widget.taxPercent.toString(),
+    );
+
+    final result = await showDialog<int?>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF2E241A),
         title: const Text(
-          'Inisialisasi Menu?',
+          'Atur Persentase Pajak',
           style: TextStyle(color: Color(0xFFE5C97B)),
         ),
-        content: const Text(
-          'Muat menu default dari data awal?',
-          style: TextStyle(color: Color(0xFFA79B8D)),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: Color(0xFFE5C97B)),
+          decoration: const InputDecoration(
+            hintText: 'Contoh: 0 atau 10',
+            hintStyle: TextStyle(color: Color(0xFFA79B8D)),
+          ),
         ),
         actions: [
           TextButton(
@@ -176,48 +229,31 @@ class MenuManagementPageState extends State<MenuManagementPage> {
             ),
           ),
           TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              try {
-                for (final item in cafeMenuItems) {
-                  final itemId = widget.userId == null
-                      ? item.id
-                      : 'u${widget.userId}_${item.id}';
-                  final existing = await _databaseHelper.getMenuItemById(
-                    itemId,
-                    userId: widget.userId,
-                  );
-                  if (existing == null) {
-                    await _databaseHelper.insertMenu(
-                      item.copyWith(id: itemId, userId: widget.userId),
-                    );
-                  }
-                }
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Menu default berhasil dimuat'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                }
-                _loadMenuItems();
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Error: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              }
+            onPressed: () {
+              final value = int.tryParse(controller.text.trim());
+              if (value == null || value < 0) return;
+              Navigator.pop(context, value);
             },
-            child: const Text('Ya', style: TextStyle(color: Colors.green)),
+            child: const Text(
+              'Simpan',
+              style: TextStyle(color: Color(0xFFE5C97B)),
+            ),
           ),
         ],
       ),
     );
+
+    if (result != null) {
+      widget.onTaxChanged?.call(result);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Pajak diset ke $result%'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -230,7 +266,7 @@ class MenuManagementPageState extends State<MenuManagementPage> {
           'Kelola Menu',
           style: TextStyle(
             color: Color(0xFFE5C97B),
-            fontSize: 24,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -241,153 +277,275 @@ class MenuManagementPageState extends State<MenuManagementPage> {
             onPressed: () => _showMenuForm(),
             tooltip: 'Tambah Menu',
           ),
-          IconButton(
-            icon: const Icon(Icons.download, color: Color(0xFFE5C97B)),
-            onPressed: _initializeDefaultMenu,
-            tooltip: 'Muat Menu Default',
-          ),
         ],
       ),
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: Color(0xFFE5C97B)),
             )
-          : _menuItems.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.menu_book,
-                    size: 64,
-                    color: Color(0xFF4A3A2E),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Belum ada menu',
-                    style: TextStyle(color: Color(0xFFA79B8D), fontSize: 16),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: _initializeDefaultMenu,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE5C97B),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1A120E),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
                     ),
-                    child: const Text(
-                      'Muat Menu Default',
-                      style: TextStyle(color: Color(0xFF120D0B)),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: _menuItems.length,
-              itemBuilder: (context, index) {
-                final item = _menuItems[index];
-                return Container(
-                  key: ValueKey(item.id),
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2E241A),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(12),
-                    leading: SizedBox(
-                      width: 50,
-                      height: 50,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child:
-                            item.imagePath != null && item.imagePath!.isNotEmpty
-                            ? Image.asset(
-                                item.imagePath!,
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    Container(
-                                      color: const Color(0xFF1A120E),
-                                      child: Center(
-                                        child: Icon(
-                                          item.iconData,
-                                          color: const Color(0xFFE5C97B),
-                                          size: 28,
-                                        ),
-                                      ),
-                                    ),
-                              )
-                            : Container(
-                                color: const Color(0xFF1A120E),
-                                child: Center(
-                                  child: Icon(
-                                    item.iconData,
-                                    color: const Color(0xFFE5C97B),
-                                    size: 28,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                    title: Text(
-                      item.name,
-                      style: const TextStyle(
-                        color: Color(0xFFE5C97B),
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const SizedBox(height: 4),
-                        Text(
-                          'Rp ${item.price.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (match) => '${match.group(1)}.')}',
-                          style: const TextStyle(
-                            color: Color(0xFFE5C97B),
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Persentase Pajak',
+                              style: TextStyle(
+                                color: Color(0xFFE5C97B),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${widget.taxPercent}%',
+                              style: const TextStyle(
+                                color: Color(0xFFA79B8D),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.category,
-                          style: const TextStyle(
-                            color: Color(0xFFA79B8D),
-                            fontSize: 12,
+                        FilledButton(
+                          onPressed: _showTaxDialog,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFE5C97B),
+                            foregroundColor: const Color(0xFF1A120E),
                           ),
+                          child: const Text('Edit Pajak'),
                         ),
                       ],
                     ),
-                    trailing: SizedBox(
-                      width: 100,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.edit,
-                              color: Color(0xFFE5C97B),
-                            ),
-                            onPressed: () async {
-                              await _showMenuForm(existingItem: item);
-                            },
-                            tooltip: 'Edit',
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => _deleteMenuItem(item),
-                            tooltip: 'Hapus',
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                );
-              },
+                ),
+                Expanded(
+                  child: _menuItems.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.menu_book,
+                                size: 64,
+                                color: Color(0xFF4A3A2E),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                'Belum ada menu',
+                                style: TextStyle(
+                                  color: Color(0xFFA79B8D),
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              ElevatedButton(
+                                onPressed: () => _showMenuForm(),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE5C97B),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 12,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Tambah Menu Baru',
+                                  style: TextStyle(color: Color(0xFF120D0B)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: _menuItems.length,
+                          itemBuilder: (context, index) {
+                            final item = _menuItems[index];
+                            return Container(
+                              key: ValueKey(item.id),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF2E241A),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.all(12),
+                                leading: SizedBox(
+                                  width: 50,
+                                  height: 50,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child:
+                                        item.imagePath != null &&
+                                            item.imagePath!.isNotEmpty
+                                        ? item.imagePath!.startsWith('assets/')
+                                              ? Image.asset(
+                                                  item.imagePath!,
+                                                  fit: BoxFit.contain,
+                                                  errorBuilder:
+                                                      (
+                                                        context,
+                                                        error,
+                                                        stackTrace,
+                                                      ) => Container(
+                                                        color: const Color(
+                                                          0xFF1A120E,
+                                                        ),
+                                                        child: Center(
+                                                          child: Icon(
+                                                            item.iconData,
+                                                            color: const Color(
+                                                              0xFFE5C97B,
+                                                            ),
+                                                            size: 28,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                )
+                                              : item.imagePath!.startsWith(
+                                                  RegExp(r'https?://'),
+                                                )
+                                              ? Image.network(
+                                                  item.imagePath!,
+                                                  fit: BoxFit.contain,
+                                                  loadingBuilder:
+                                                      (
+                                                        context,
+                                                        child,
+                                                        progress,
+                                                      ) {
+                                                        if (progress == null)
+                                                          return child;
+                                                        return const Center(
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                              ),
+                                                        );
+                                                      },
+                                                  errorBuilder:
+                                                      (
+                                                        context,
+                                                        error,
+                                                        stackTrace,
+                                                      ) => Container(
+                                                        color: const Color(
+                                                          0xFF1A120E,
+                                                        ),
+                                                        child: Center(
+                                                          child: Icon(
+                                                            item.iconData,
+                                                            color: const Color(
+                                                              0xFFE5C97B,
+                                                            ),
+                                                            size: 28,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                )
+                                              : kIsWeb
+                                              ? Container(
+                                                  color: const Color(
+                                                    0xFF1A120E,
+                                                  ),
+                                                  child: Center(
+                                                    child: Icon(
+                                                      item.iconData,
+                                                      color: const Color(
+                                                        0xFFE5C97B,
+                                                      ),
+                                                      size: 28,
+                                                    ),
+                                                  ),
+                                                )
+                                              : Image.file(
+                                                  File(item.imagePath!),
+                                                  fit: BoxFit.contain,
+                                                  errorBuilder:
+                                                      (
+                                                        context,
+                                                        error,
+                                                        stackTrace,
+                                                      ) => Container(
+                                                        color: const Color(
+                                                          0xFF1A120E,
+                                                        ),
+                                                        child: Center(
+                                                          child: Icon(
+                                                            item.iconData,
+                                                            color: const Color(
+                                                              0xFFE5C97B,
+                                                            ),
+                                                            size: 28,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                )
+                                        : Container(
+                                            color: const Color(0xFF1A120E),
+                                            child: Center(
+                                              child: Icon(
+                                                item.iconData,
+                                                color: const Color(0xFFE5C97B),
+                                                size: 28,
+                                              ),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                title: Text(
+                                  item.name,
+                                  style: const TextStyle(
+                                    color: Color(0xFFE5C97B),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Rp ${item.price} • ${item.category ?? 'Tanpa kategori'}',
+                                  style: const TextStyle(
+                                    color: Color(0xFFA79B8D),
+                                  ),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.edit,
+                                        color: Color(0xFFE5C97B),
+                                      ),
+                                      onPressed: () async {
+                                        await _showMenuForm(existingItem: item);
+                                      },
+                                      tooltip: 'Edit',
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete,
+                                        color: Colors.red,
+                                      ),
+                                      onPressed: () => _deleteMenuItem(item),
+                                      tooltip: 'Hapus',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
     );
   }
@@ -396,8 +554,14 @@ class MenuManagementPageState extends State<MenuManagementPage> {
 class MenuFormDialog extends StatefulWidget {
   final MenuItem? existingItem;
   final Future<void> Function(MenuItem) onSave;
+  final String? userId;
 
-  const MenuFormDialog({super.key, this.existingItem, required this.onSave});
+  const MenuFormDialog({
+    super.key,
+    this.existingItem,
+    required this.onSave,
+    this.userId,
+  });
 
   @override
   State<MenuFormDialog> createState() => _MenuFormDialogState();
@@ -408,7 +572,8 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
   late TextEditingController _priceController;
   late TextEditingController _imagePathController;
   late TextEditingController _categoryController;
-  final DatabaseHelper _db = DatabaseHelper();
+  final ImagePicker _imagePicker = ImagePicker();
+  XFile? _pickedImage;
   List<String> _categories = [];
   String? _selectedCategory;
 
@@ -444,14 +609,142 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
 
   Future<void> _loadCategories() async {
     try {
-      final cats = await _db.getAllCategories();
+      final cats = await SupabaseServices.menuService.getAllCategories(
+        userId: widget.userId,
+      );
+      final uniqueCategories = Set<String>.from(cats);
+      if (widget.existingItem?.category != null) {
+        uniqueCategories.add(widget.existingItem!.category!);
+      }
+      final sortedCategories = uniqueCategories.toList()..sort();
       setState(() {
-        _categories = cats;
-        // keep _selectedCategory null by default so categories can be empty
+        _categories = sortedCategories;
       });
     } catch (e) {
       // ignore
     }
+  }
+
+  Future<void> _pickMenuImage() async {
+    try {
+      final pickedFile = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 80,
+      );
+      if (pickedFile != null) {
+        setState(() {
+          _pickedImage = pickedFile;
+          _imagePathController.text = pickedFile.path;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memilih gambar: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildImagePreview() {
+    if (_pickedImage != null) {
+      if (kIsWeb) {
+        return FutureBuilder(
+          future: _pickedImage!.readAsBytes(),
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return Image.memory(
+              snapshot.data!,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) =>
+                  _brokenImagePreview(),
+            );
+          },
+        );
+      }
+
+      return Image.file(
+        File(_pickedImage!.path),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _brokenImagePreview(),
+      );
+    }
+
+    final imagePath = _imagePathController.text;
+    if (imagePath.isNotEmpty) {
+      if (imagePath.startsWith('assets/')) {
+        return Image.asset(
+          imagePath,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              color: const Color(0xFF1A120E),
+              child: const Center(
+                child: Icon(
+                  Icons.broken_image,
+                  color: Color(0xFFE5C97B),
+                  size: 40,
+                ),
+              ),
+            );
+          },
+        );
+      }
+      if (imagePath.startsWith(RegExp(r'https?://'))) {
+        return Image.network(
+          imagePath,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return const Center(child: CircularProgressIndicator());
+          },
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              color: const Color(0xFF1A120E),
+              child: const Center(
+                child: Icon(
+                  Icons.broken_image,
+                  color: Color(0xFFE5C97B),
+                  size: 40,
+                ),
+              ),
+            );
+          },
+        );
+      }
+      if (kIsWeb) {
+        return _brokenImagePreview();
+      }
+
+      return Image.file(
+        File(imagePath),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _brokenImagePreview(),
+      );
+    }
+
+    return Container(
+      color: const Color(0xFF1A120E),
+      child: const Center(
+        child: Icon(Icons.image, color: Color(0xFFA79B8D), size: 40),
+      ),
+    );
+  }
+
+  Widget _brokenImagePreview() {
+    return Container(
+      color: const Color(0xFF1A120E),
+      child: const Center(
+        child: Icon(Icons.broken_image, color: Color(0xFFE5C97B), size: 40),
+      ),
+    );
   }
 
   Future<void> _showAddCategoryDialog() async {
@@ -496,13 +789,20 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
 
     if (result != null && result.isNotEmpty) {
       try {
-        await _db.insertCategory(result);
+        await SupabaseServices.menuService.insertCategory(
+          result,
+          userId: widget.userId,
+        );
         await _loadCategories();
         setState(() {
           _selectedCategory = result;
         });
       } catch (e) {
-        // ignore duplicates or errors
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          );
+        }
       }
     }
   }
@@ -520,7 +820,9 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
           content: SizedBox(
             width: 320,
             child: FutureBuilder<List<String>>(
-              future: _db.getAllCategories(),
+              future: SupabaseServices.menuService.getAllCategories(
+                userId: widget.userId,
+              ),
               builder: (context, snap) {
                 if (!snap.hasData) {
                   return const SizedBox(
@@ -600,13 +902,35 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                                     newName.isNotEmpty &&
                                     newName != name) {
                                   try {
-                                    await _db.updateCategory(name, newName);
+                                    final updated = await SupabaseServices
+                                        .menuService
+                                        .updateCategory(
+                                          name,
+                                          newName,
+                                          userId: widget.userId,
+                                        );
+                                    if (!updated) {
+                                      throw Exception(
+                                        'Gagal mengubah kategori',
+                                      );
+                                    }
                                     await _loadCategories();
                                     setState(() {
-                                      _selectedCategory = newName;
+                                      if (_selectedCategory == name) {
+                                        _selectedCategory = newName;
+                                      }
                                     });
                                   } catch (e) {
-                                    // ignore
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Error: $e'),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                    }
                                   }
                                 }
                               },
@@ -654,7 +978,17 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                                 );
                                 if (confirm == true) {
                                   try {
-                                    await _db.deleteCategory(name);
+                                    final deleted = await SupabaseServices
+                                        .menuService
+                                        .deleteCategory(
+                                          name,
+                                          userId: widget.userId,
+                                        );
+                                    if (!deleted) {
+                                      throw Exception(
+                                        'Gagal menghapus kategori',
+                                      );
+                                    }
                                     await _loadCategories();
                                     if (_selectedCategory == name) {
                                       setState(() {
@@ -662,7 +996,16 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                                       });
                                     }
                                   } catch (e) {
-                                    // ignore
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Error: $e'),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                    }
                                   }
                                 }
                               },
@@ -715,18 +1058,82 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
     final categoryValue = (_selectedCategory ?? _categoryController.text)
         .trim();
 
+    if (categoryValue.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Kategori harus diisi'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_selectedCategory == null &&
+        categoryValue.isNotEmpty &&
+        !_categories.contains(categoryValue)) {
+      final inserted = await SupabaseServices.menuService.insertCategory(
+        categoryValue,
+        userId: widget.userId,
+      );
+      if (!inserted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Gagal menyimpan kategori baru'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+      await _loadCategories();
+      setState(() {
+        _selectedCategory = categoryValue;
+      });
+    }
+
+    final menuItemId =
+        widget.existingItem?.id ??
+        DateTime.now().millisecondsSinceEpoch.toString();
+
+    String? imagePath = widget.existingItem?.imagePath;
+    if (_pickedImage != null) {
+      final uploadedUrl = kIsWeb
+          ? await SupabaseServices.storageService.uploadMenuImageBytes(
+              await _pickedImage!.readAsBytes(),
+              menuItemId,
+            )
+          : await SupabaseServices.storageService.uploadMenuImage(
+              File(_pickedImage!.path),
+              menuItemId,
+            );
+      if (uploadedUrl == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Gagal mengunggah foto menu'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+      imagePath = uploadedUrl;
+      _imagePathController.text = uploadedUrl;
+    } else if (_imagePathController.text.isNotEmpty) {
+      imagePath = _imagePathController.text;
+    } else {
+      imagePath = null;
+    }
+
     final item = MenuItem(
       dbId: widget.existingItem?.dbId,
-      id:
-          widget.existingItem?.id ??
-          DateTime.now().millisecondsSinceEpoch.toString(),
+      id: menuItemId,
       name: _nameController.text,
       price: price,
       category: categoryValue,
       iconData: Icons.coffee,
-      imagePath: _imagePathController.text.isEmpty
-          ? null
-          : _imagePathController.text,
+      imagePath: imagePath,
       createdAt: widget.existingItem?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
     );
@@ -818,7 +1225,7 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                           value: _selectedCategory,
                           dropdownColor: const Color(0xFF2E241A),
                           hint: const Text(
-                            'Pilih kategori (opsional)',
+                            'Pilih kategori',
                             style: TextStyle(color: Color(0xFFA79B8D)),
                           ),
                           items: _categories.map((c) {
@@ -863,7 +1270,7 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                 controller: _categoryController,
                 style: const TextStyle(color: Color(0xFFE5C97B)),
                 decoration: InputDecoration(
-                  hintText: 'Atau ketik kategori baru (opsional)',
+                  hintText: 'Atau ketik kategori baru',
                   hintStyle: const TextStyle(color: Color(0xFFA79B8D)),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -876,39 +1283,35 @@ class _MenuFormDialogState extends State<MenuFormDialog> {
                 height: 120,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: _imagePathController.text.isNotEmpty
-                      ? Image.asset(
-                          _imagePathController.text,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Image.file(
-                              File(_imagePathController.text),
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                    color: const Color(0xFF1A120E),
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.broken_image,
-                                        color: Color(0xFFE5C97B),
-                                        size: 40,
-                                      ),
-                                    ),
-                                  ),
-                            );
-                          },
-                        )
-                      : Container(
-                          color: const Color(0xFF1A120E),
-                          child: const Center(
-                            child: Icon(
-                              Icons.image,
-                              color: Color(0xFFA79B8D),
-                              size: 40,
-                            ),
-                          ),
-                        ),
+                  child: _buildImagePreview(),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _pickMenuImage,
+                      icon: const Icon(Icons.photo_library),
+                      label: const Text('Pilih Foto'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFE5C97B),
+                        foregroundColor: const Color(0xFF1A120E),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.clear, color: Color(0xFFE5C97B)),
+                    tooltip: 'Hapus Foto',
+                    onPressed: () {
+                      setState(() {
+                        _pickedImage = null;
+                        _imagePathController.clear();
+                      });
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               TextField(

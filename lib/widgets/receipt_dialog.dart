@@ -15,9 +15,11 @@ class ReceiptDialog extends StatelessWidget {
     required this.taxPercent,
     required this.onPrint,
     this.businessName = 'Kalkulator Menu',
+    this.businessAddress = '',
   });
 
   final String businessName;
+  final String businessAddress;
   final String dateText;
   final List<MenuItem> orderedItems;
   final Map<String, int> cart;
@@ -57,6 +59,17 @@ class ReceiptDialog extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (businessAddress.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      businessAddress,
+                      style: const TextStyle(
+                        color: Color(0xFF1A120E),
+                        fontSize: 14,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   const Text(
                     'STRUK PESANAN',
@@ -76,7 +89,10 @@ class ReceiptDialog extends StatelessWidget {
                 children: [
                   Text(
                     dateText,
-                    style: const TextStyle(color: Color(0xFF796E60), fontSize: 15),
+                    style: const TextStyle(
+                      color: Color(0xFF796E60),
+                      fontSize: 15,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   const Divider(color: Color(0xFFE6DACA)),
@@ -97,7 +113,11 @@ class ReceiptDialog extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  Icon(item.iconData, size: 18, color: const Color(0xFF261B14)),
+                                  Icon(
+                                    item.iconData,
+                                    size: 18,
+                                    color: const Color(0xFF261B14),
+                                  ),
                                   const SizedBox(width: 6),
                                   Text(
                                     item.name,
@@ -112,7 +132,10 @@ class ReceiptDialog extends StatelessWidget {
                               const SizedBox(height: 4),
                               Text(
                                 'x${cart[item.id]} @ ${formatCurrency(item.price)}',
-                                style: const TextStyle(color: Color(0xFF8C7E70), fontSize: 15),
+                                style: const TextStyle(
+                                  color: Color(0xFF8C7E70),
+                                  fontSize: 15,
+                                ),
                               ),
                             ],
                           ),
@@ -132,16 +155,27 @@ class ReceiptDialog extends StatelessWidget {
                   const Divider(color: Color(0xFFE6DACA)),
                   const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEEE8DE),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
                       children: [
-                        _billLine('Subtotal', formatCurrency(subtotal), highlight: false),
+                        _billLine(
+                          'Subtotal',
+                          formatCurrency(subtotal),
+                          highlight: false,
+                        ),
                         const SizedBox(height: 6),
-                        _billLine('Pajak ($taxPercent%)', formatCurrency(tax), highlight: true),
+                        _billLine(
+                          'Pajak ($taxPercent%)',
+                          formatCurrency(tax),
+                          highlight: true,
+                        ),
                       ],
                     ),
                   ),
@@ -149,7 +183,10 @@ class ReceiptDialog extends StatelessWidget {
                   const Divider(color: Color(0xFF261B14), thickness: 2),
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFE5C97B),
                       borderRadius: BorderRadius.circular(16),
@@ -198,7 +235,10 @@ class ReceiptDialog extends StatelessWidget {
                             onPressed: () => Navigator.of(context).pop(),
                             child: const Text(
                               'Tutup',
-                              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -222,7 +262,10 @@ class ReceiptDialog extends StatelessWidget {
                             icon: const Icon(Icons.print_outlined, size: 24),
                             label: const Text(
                               'Cetak',
-                              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -239,7 +282,11 @@ class ReceiptDialog extends StatelessWidget {
     );
   }
 
-  static Widget _billLine(String label, String value, {required bool highlight}) {
+  static Widget _billLine(
+    String label,
+    String value, {
+    required bool highlight,
+  }) {
     return Row(
       children: [
         Text(
@@ -250,7 +297,9 @@ class ReceiptDialog extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            color: highlight ? const Color(0xFFE0B954) : const Color(0xFF261B14),
+            color: highlight
+                ? const Color(0xFFE0B954)
+                : const Color(0xFF261B14),
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),

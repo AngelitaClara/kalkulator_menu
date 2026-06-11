@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/menu_item.dart';
@@ -124,21 +125,47 @@ class MenuItemCard extends StatelessWidget {
         );
       }
 
-      return SizedBox(
-        width: 54,
-        height: 44,
-        child: Image.file(
-          File(imagePath),
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) {
-            return Icon(
-              item.iconData,
-              size: 34,
-              color: const Color(0xFFE5C97B),
-            );
-          },
-        ),
-      );
+      if (imagePath.startsWith(RegExp(r'https?://'))) {
+        return SizedBox(
+          width: 54,
+          height: 44,
+          child: Image.network(
+            imagePath,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) {
+              return Icon(
+                item.iconData,
+                size: 34,
+                color: const Color(0xFFE5C97B),
+              );
+            },
+          ),
+        );
+      }
+
+      if (!kIsWeb) {
+        return SizedBox(
+          width: 54,
+          height: 44,
+          child: Image.file(
+            File(imagePath),
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return Icon(
+                item.iconData,
+                size: 34,
+                color: const Color(0xFFE5C97B),
+              );
+            },
+          ),
+        );
+      }
     }
     // Use icon if no imagePath
     return Icon(item.iconData, size: 34, color: const Color(0xFFE5C97B));

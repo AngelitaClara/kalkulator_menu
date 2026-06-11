@@ -4,24 +4,17 @@ import 'package:intl/intl.dart';
 
 import '../data/menu_data.dart';
 import '../models/analytics_models.dart';
-import 'database_helper.dart';
+import 'supabase/supabase_services.dart';
 
 class ReportService {
-  ReportService({DatabaseHelper? databaseHelper})
-    : _databaseHelper = databaseHelper ?? DatabaseHelper();
+  ReportService();
 
-  final DatabaseHelper _databaseHelper;
-
-  Future<AnalyticsReport> getAnalyticsReport({int? userId}) async {
+  Future<AnalyticsReport> getAnalyticsReport({String? userId}) async {
     final dailySales = await getDailySales(userId: userId);
     final monthlySales = await getMonthlySales(userId: userId);
     final topMenus = await getTopMenus(userId: userId);
     final categoryStats = await getCategoryStats(userId: userId);
     final summary = await getSummary(userId: userId, topMenus: topMenus);
-
-    if (dailySales.isEmpty && topMenus.isEmpty) {
-      return _dummyReport();
-    }
 
     return AnalyticsReport(
       summary: summary,
@@ -33,55 +26,57 @@ class ReportService {
   }
 
   Future<AnalyticsSummary> getSummary({
-    int? userId,
+    String? userId,
     List<TopMenuStat>? topMenus,
   }) async {
-    final db = await _databaseHelper.database;
-    final result = await db.rawQuery(
-      '''
-      SELECT
-        COALESCE(SUM(total), 0) AS total_revenue,
-        COALESCE(SUM(tax), 0) AS total_tax,
-        COALESCE(SUM(subtotal), 0) AS gross_sales,
-        COUNT(*) AS transaction_count
-      FROM order_history
-      WHERE (? IS NULL OR user_id = ?)
-    ''',
-      [userId, userId],
+    final orders = await SupabaseServices.orderService.getOrderHistory(
+      userId: userId,
     );
 
-    final row = result.first;
+    int totalRevenue = 0;
+    int totalTax = 0;
+    int grossSales = 0;
+
+    for (final order in orders) {
+      totalRevenue += order.total;
+      totalTax += order.tax;
+      grossSales += order.subtotal;
+    }
+
     final menus = topMenus ?? await getTopMenus(userId: userId);
     return AnalyticsSummary(
-      totalRevenue: (row['total_revenue'] as num).toInt(),
-      totalTax: (row['total_tax'] as num).toInt(),
-      grossSales: (row['gross_sales'] as num).toInt(),
-      transactionCount: (row['transaction_count'] as num).toInt(),
+      totalRevenue: totalRevenue,
+      totalTax: totalTax,
+      grossSales: grossSales,
+      transactionCount: orders.length,
       bestSeller: menus.isEmpty ? null : menus.first,
     );
   }
 
-  Future<List<SalesPoint>> getDailySales({int? userId, int days = 7}) async {
-    final db = await _databaseHelper.database;
+  Future<List<SalesPoint>> getDailySales({String? userId, int days = 7}) async {
+    final orders = await SupabaseServices.orderService.getOrderHistory(
+      userId: userId,
+    );
     final start = DateTime.now().subtract(Duration(days: days - 1));
     final startDate = DateTime(start.year, start.month, start.day);
-    final result = await db.rawQuery(
-      '''
-      SELECT
-        substr(order_date, 1, 10) AS period,
-        COALESCE(SUM(total), 0) AS sales,
-        COALESCE(SUM(tax), 0) AS tax,
-        COUNT(*) AS transactions
-      FROM order_history
-      WHERE order_date >= ?
-        AND (? IS NULL OR user_id = ?)
-      GROUP BY substr(order_date, 1, 10)
-      ORDER BY period ASC
-    ''',
-      [startDate.toIso8601String(), userId, userId],
-    );
 
-    final byPeriod = {for (final row in result) row['period'] as String: row};
+    final byPeriod = <String, Map<String, int>>{};
+
+    for (final order in orders) {
+      final orderDateTime = order.orderDate;
+      if (orderDateTime.isBefore(startDate)) continue;
+
+      final key = DateFormat('yyyy-MM-dd').format(orderDateTime);
+      byPeriod.putIfAbsent(
+        key,
+        () => {'sales': 0, 'tax': 0, 'transactions': 0},
+      );
+      byPeriod[key]!['sales'] = (byPeriod[key]!['sales'] ?? 0) + order.total;
+      byPeriod[key]!['tax'] = (byPeriod[key]!['tax'] ?? 0) + order.tax;
+      byPeriod[key]!['transactions'] =
+          (byPeriod[key]!['transactions'] ?? 0) + 1;
+    }
+
     final formatter = DateFormat('d/M');
 
     return List.generate(days, (index) {
@@ -91,37 +86,39 @@ class ReportService {
       return SalesPoint(
         label: formatter.format(date),
         date: date,
-        sales: ((row?['sales'] ?? 0) as num).toInt(),
-        tax: ((row?['tax'] ?? 0) as num).toInt(),
-        transactions: ((row?['transactions'] ?? 0) as num).toInt(),
+        sales: row?['sales'] ?? 0,
+        tax: row?['tax'] ?? 0,
+        transactions: row?['transactions'] ?? 0,
       );
     });
   }
 
   Future<List<SalesPoint>> getMonthlySales({
-    int? userId,
+    String? userId,
     int months = 6,
   }) async {
     final now = DateTime.now();
     final start = DateTime(now.year, now.month - months + 1);
-    final db = await _databaseHelper.database;
-    final result = await db.rawQuery(
-      '''
-      SELECT
-        substr(order_date, 1, 7) AS period,
-        COALESCE(SUM(total), 0) AS sales,
-        COALESCE(SUM(tax), 0) AS tax,
-        COUNT(*) AS transactions
-      FROM order_history
-      WHERE order_date >= ?
-        AND (? IS NULL OR user_id = ?)
-      GROUP BY substr(order_date, 1, 7)
-      ORDER BY period ASC
-    ''',
-      [start.toIso8601String(), userId, userId],
+    final orders = await SupabaseServices.orderService.getOrderHistory(
+      userId: userId,
     );
 
-    final byPeriod = {for (final row in result) row['period'] as String: row};
+    final byPeriod = <String, Map<String, int>>{};
+
+    for (final order in orders) {
+      final orderDateTime = order.orderDate;
+      if (orderDateTime.isBefore(start)) continue;
+
+      final key = DateFormat('yyyy-MM').format(orderDateTime);
+      byPeriod.putIfAbsent(
+        key,
+        () => {'sales': 0, 'tax': 0, 'transactions': 0},
+      );
+      byPeriod[key]!['sales'] = (byPeriod[key]!['sales'] ?? 0) + order.total;
+      byPeriod[key]!['tax'] = (byPeriod[key]!['tax'] ?? 0) + order.tax;
+      byPeriod[key]!['transactions'] =
+          (byPeriod[key]!['transactions'] ?? 0) + 1;
+    }
 
     return List.generate(months, (index) {
       final date = DateTime(start.year, start.month + index);
@@ -130,16 +127,15 @@ class ReportService {
       return SalesPoint(
         label: DateFormat('MMM').format(date),
         date: date,
-        sales: ((row?['sales'] ?? 0) as num).toInt(),
-        tax: ((row?['tax'] ?? 0) as num).toInt(),
-        transactions: ((row?['transactions'] ?? 0) as num).toInt(),
+        sales: row?['sales'] ?? 0,
+        tax: row?['tax'] ?? 0,
+        transactions: row?['transactions'] ?? 0,
       );
     });
   }
 
-  Future<List<TopMenuStat>> getTopMenus({int? userId, int limit = 5}) async {
-    final orders = await _databaseHelper.getOrderHistory(
-      limit: 1000,
+  Future<List<TopMenuStat>> getTopMenus({String? userId, int limit = 5}) async {
+    final orders = await SupabaseServices.orderService.getOrderHistory(
       userId: userId,
     );
     final stats = <String, ({int quantity, int revenue})>{};
@@ -172,9 +168,8 @@ class ReportService {
     return result.take(limit).toList();
   }
 
-  Future<List<CategoryStat>> getCategoryStats({int? userId}) async {
-    final orders = await _databaseHelper.getOrderHistory(
-      limit: 1000,
+  Future<List<CategoryStat>> getCategoryStats({String? userId}) async {
+    final orders = await SupabaseServices.orderService.getOrderHistory(
       userId: userId,
     );
     final menuByName = {
@@ -213,7 +208,10 @@ class ReportService {
 
   List<Map<String, dynamic>> _parseItems(String itemsJson) {
     try {
-      final decoded = jsonDecode(itemsJson);
+      dynamic decoded = jsonDecode(itemsJson);
+      if (decoded is String) {
+        decoded = jsonDecode(decoded);
+      }
       if (decoded is List) {
         return decoded
             .whereType<Map>()
@@ -222,52 +220,5 @@ class ReportService {
       }
     } catch (_) {}
     return [];
-  }
-
-  AnalyticsReport _dummyReport() {
-    final now = DateTime.now();
-    final daily = List.generate(7, (index) {
-      final date = now.subtract(Duration(days: 6 - index));
-      final sales = [
-        420000,
-        380000,
-        520000,
-        610000,
-        570000,
-        730000,
-        690000,
-      ][index];
-      return SalesPoint(
-        label: DateFormat('d/M').format(date),
-        date: date,
-        sales: sales,
-        transactions: [12, 10, 15, 18, 16, 21, 19][index],
-        tax: (sales * 0.1).round(),
-      );
-    });
-    final topMenus = const [
-      TopMenuStat(name: 'Latte', quantity: 36, revenue: 900000),
-      TopMenuStat(name: 'Americano', quantity: 31, revenue: 558000),
-      TopMenuStat(name: 'Croissant', quantity: 24, revenue: 528000),
-      TopMenuStat(name: 'Matcha Latte', quantity: 18, revenue: 504000),
-    ];
-    final categories = const [
-      CategoryStat(name: 'Kopi', quantity: 67, revenue: 1458000),
-      CategoryStat(name: 'Makanan', quantity: 24, revenue: 528000),
-      CategoryStat(name: 'Non-Kopi', quantity: 18, revenue: 504000),
-    ];
-    return AnalyticsReport(
-      summary: AnalyticsSummary(
-        totalRevenue: daily.fold(0, (sum, item) => sum + item.sales),
-        totalTax: daily.fold(0, (sum, item) => sum + item.tax),
-        grossSales: daily.fold(0, (sum, item) => sum + item.sales - item.tax),
-        transactionCount: daily.fold(0, (sum, item) => sum + item.transactions),
-        bestSeller: topMenus.first,
-      ),
-      dailySales: daily,
-      monthlySales: daily,
-      topMenus: topMenus,
-      categoryStats: categories,
-    );
   }
 }

@@ -15,7 +15,7 @@ class MenuItem {
   });
 
   final int? dbId; // Database ID
-  final int? userId;
+  final String? userId;
   final String id; // Unique identifier
   final String name;
   final int price;
@@ -34,7 +34,7 @@ class MenuItem {
 
     return MenuItem(
       dbId: map['db_id'] as int?,
-      userId: map['user_id'] as int?,
+      userId: map['user_id']?.toString(),
       id: map['id'] as String,
       name: map['name'] as String,
       price: map['price'] as int,
@@ -78,7 +78,7 @@ class MenuItem {
   // Create a copy with updated fields
   MenuItem copyWith({
     int? dbId,
-    int? userId,
+    String? userId,
     String? id,
     String? name,
     int? price,

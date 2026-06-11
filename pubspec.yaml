@@ -44,6 +44,9 @@ dependencies:
   crypto: ^3.0.3
   fl_chart: ^1.1.1
   provider: ^6.1.5
+  supabase_flutter: ^2.14.2
+  flutter_secure_storage: ^9.0.0
+  image_picker: ^1.0.0
 
 dev_dependencies:
   flutter_test:

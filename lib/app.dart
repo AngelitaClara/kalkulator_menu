@@ -9,11 +9,11 @@ import 'pages/history_page.dart';
 import 'pages/login_page.dart';
 import 'pages/menu_management_page.dart';
 import 'pages/admin_dashboard.dart';
-import 'data/menu_data.dart';
+import 'pages/profile_page.dart';
 import 'models/menu_item.dart';
 import 'models/order_history.dart';
 import 'providers/active_user_provider.dart';
-import 'services/database_helper.dart';
+import 'services/supabase/supabase_services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -29,17 +29,16 @@ class CafeCalculatorApp extends StatefulWidget {
 }
 
 class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
-  static const int _taxPercent = 10;
+  int _taxPercent = 10;
 
   int _currentIndex = 0;
   final Map<String, int> _cart = {};
   final List<OrderHistory> _orderHistory = [];
   List<MenuItem> _cafeMenuItems = [];
   bool _isLoggedIn = false;
-  int? _userId;
+  String? _userId;
   String _businessName = 'Kalkulator Menu';
   int _reportRefreshToken = 0;
-  final DatabaseHelper _databaseHelper = DatabaseHelper();
   final GlobalKey<MenuManagementPageState> _menuManagementKey =
       GlobalKey<MenuManagementPageState>();
 
@@ -60,6 +59,8 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
   @override
   void initState() {
     super.initState();
+    // Initialize Supabase services
+    SupabaseServices.initialize();
     _loadData();
   }
 
@@ -68,50 +69,29 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
     await _loadOrderHistory(userId: _userId);
   }
 
-  Future<void> _loadMenuItems({int? userId, String? businessName}) async {
+  Future<void> _loadMenuItems({String? userId, String? businessName}) async {
     try {
-      final menuCount = await _databaseHelper.getMenuCount(userId: userId);
+      print('_loadMenuItems called with userId: $userId');
+      // Load from Supabase
+      final items = await SupabaseServices.menuService.getAllMenuItems(
+        userId: userId,
+      );
+      print('Loaded ${items.length} items from Supabase for userId: $userId');
 
-      // Only auto-populate default menu for a specific business (e.g. "Kopi Nusantara")
-      final isKopiNusantara =
-          businessName != null &&
-          businessName.toLowerCase().contains('kopi') &&
-          businessName.toLowerCase().contains('nusantara');
-
-      if (userId != null && menuCount == 0 && isKopiNusantara) {
-        for (final item in cafeMenuItems) {
-          await _databaseHelper.insertMenu(
-            item.copyWith(id: 'u${userId}_${item.id}', userId: userId),
-          );
-        }
-      }
-
-      final items = await _databaseHelper.getAllMenuItems(userId: userId);
-      if (items.isEmpty && userId == null) {
-        // Keep original behavior for anonymous/default app install
-        for (final item in cafeMenuItems) {
-          await _databaseHelper.insertMenu(item);
-        }
-        final newItems = await _databaseHelper.getAllMenuItems();
-        setState(() {
-          _cafeMenuItems = newItems;
-        });
-      } else {
-        setState(() {
-          _cafeMenuItems = items;
-        });
-      }
+      print('Setting _cafeMenuItems to ${items.length} items');
+      setState(() {
+        _cafeMenuItems = items;
+      });
     } catch (e) {
       print('Error loading menu items: $e');
-      // Fallback to hardcoded menu
       setState(() {
-        _cafeMenuItems = List.from(cafeMenuItems);
+        _cafeMenuItems = [];
       });
     }
   }
 
-  Future<void> _loadOrderHistory({int? userId}) async {
-    final history = await _databaseHelper.getOrderHistory(
+  Future<void> _loadOrderHistory({String? userId}) async {
+    final history = await SupabaseServices.orderService.getOrderHistory(
       limit: 100,
       userId: userId,
     );
@@ -142,9 +122,21 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
     setState(_cart.clear);
   }
 
-  Future<void> _generateAndPrintPdf() async {
+  Future<void> _generateAndPrintPdf(
+    int paidAmount,
+    PaymentMethod paymentMethod,
+  ) async {
+    // Capture business address from provider here (Flutter BuildContext)
+    final businessAddress = Provider.of<ActiveUserProvider>(
+      context,
+      listen: false,
+    ).businessAddress;
     final pdf = pw.Document();
     final dateText = DateFormat('d/M/y, HH.mm.ss').format(DateTime.now());
+    final changeAmount = paidAmount - _total;
+    final paymentMethodLabel = paymentMethod == PaymentMethod.qris
+        ? 'QRIS'
+        : 'Tunai';
 
     final receiptPageFormat = PdfPageFormat.roll80.copyWith(
       marginTop: 0,
@@ -171,6 +163,13 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                   ),
                 ),
               ),
+              if (businessAddress.isNotEmpty)
+                pw.Center(
+                  child: pw.Text(
+                    businessAddress,
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                ),
               pw.Center(
                 child: pw.Text(
                   dateText,
@@ -243,6 +242,42 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                   ),
                 ],
               ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'Total Dibayar',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                  pw.Text(
+                    formatCurrency(paidAmount),
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+              ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('Kembalian', style: const pw.TextStyle(fontSize: 9)),
+                  pw.Text(
+                    formatCurrency(changeAmount),
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+              ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'Metode Bayar',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                  pw.Text(
+                    paymentMethodLabel,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+              ),
               pw.SizedBox(height: 20),
               pw.Center(
                 child: pw.Text(
@@ -290,7 +325,7 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
       customerName: null,
     );
 
-    await _databaseHelper.insertOrderHistory(orderHistory);
+    await SupabaseServices.orderService.insertOrderHistory(orderHistory);
 
     setState(() {
       _orderHistory.insert(0, orderHistory);
@@ -328,12 +363,16 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
   }
 
   Future<void> _handleLoginSuccess(User user) async {
+    print(
+      'Login successful for userId: ${user.id}, businessName: ${user.businessName}',
+    );
     context.read<ActiveUserProvider>().setUser(user);
     setState(() {
       _isLoggedIn = true;
       _userId = user.id;
       _businessName = user.businessName;
     });
+    print('Calling _loadData with userId: $_userId');
     await _loadData();
   }
 
@@ -373,6 +412,9 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
               Navigator.of(dialogContext).pop();
 
               if (mounted) {
+                // Logout from Supabase
+                SupabaseServices.logout();
+
                 setState(() {
                   _isLoggedIn = false;
                   _userId = null;
@@ -424,6 +466,20 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                       ),
                     ),
                     actions: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.person_outline,
+                          color: Color(0xFFE5C97B),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const ProfilePage(),
+                            ),
+                          );
+                        },
+                        tooltip: 'Profil Usaha',
+                      ),
                       if (activeUserProvider.role == 'admin')
                         IconButton(
                           icon: const Icon(
@@ -480,6 +536,16 @@ class _CafeCalculatorAppState extends State<CafeCalculatorApp> {
                       MenuManagementPage(
                         key: _menuManagementKey,
                         userId: _userId,
+                        taxPercent: _taxPercent,
+                        onTaxChanged: (value) {
+                          setState(() {
+                            _taxPercent = value;
+                          });
+                        },
+                        onMenuChanged: () => _loadMenuItems(
+                          userId: _userId,
+                          businessName: _businessName,
+                        ),
                       ),
                     ],
                   ),

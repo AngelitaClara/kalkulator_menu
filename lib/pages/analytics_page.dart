@@ -8,7 +8,7 @@ import '../utils/currency_formatter.dart';
 class AnalyticsPage extends StatefulWidget {
   const AnalyticsPage({super.key, this.userId, this.refreshToken = 0});
 
-  final int? userId;
+  final String? userId;
   final int refreshToken;
 
   @override
@@ -485,88 +485,6 @@ class _TopMenuBarChart extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _CategoryPieChart extends StatelessWidget {
-  const _CategoryPieChart({required this.items});
-
-  final List<CategoryStat> items;
-
-  static const _colors = [
-    Color(0xFFE5C97B),
-    Color(0xFF8FCB9B),
-    Color(0xFFDB8F67),
-    Color(0xFF8FA8CB),
-    Color(0xFFC48FCB),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final data = items.isEmpty
-        ? const [CategoryStat(name: '-', quantity: 1, revenue: 0)]
-        : items;
-    final total = data.fold<int>(0, (sum, item) => sum + item.quantity);
-
-    return Row(
-      children: [
-        Expanded(
-          child: PieChart(
-            PieChartData(
-              centerSpaceRadius: 42,
-              sectionsSpace: 2,
-              sections: [
-                for (var i = 0; i < data.length; i++)
-                  PieChartSectionData(
-                    value: data[i].quantity.toDouble(),
-                    title: '${((data[i].quantity / total) * 100).round()}%',
-                    color: _colors[i % _colors.length],
-                    radius: 78,
-                    titleStyle: const TextStyle(
-                      color: Color(0xFF120D0B),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < data.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        color: _colors[i % _colors.length],
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${data[i].name} (${data[i].quantity})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFA79B8D),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

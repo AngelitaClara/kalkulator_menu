@@ -1,14 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/user.dart';
-import '../services/auth_service.dart';
+import '../services/supabase/supabase_services.dart';
 
 class LoginPage extends StatefulWidget {
   final Function(User) onLoginSuccess;
 
-  const LoginPage({
-    super.key,
-    required this.onLoginSuccess,
-  });
+  const LoginPage({super.key, required this.onLoginSuccess});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -17,7 +16,6 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authService = AuthService();
   bool _isLoading = false;
   String? _errorMessage;
   bool _obscurePassword = true;
@@ -46,13 +44,15 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    final user = await _authService.login(email, password);
+    final user = await SupabaseServices.authService.login(email, password);
 
     if (user != null) {
       widget.onLoginSuccess(user);
     } else {
       setState(() {
-        _errorMessage = 'Email atau password salah';
+        _errorMessage =
+            SupabaseServices.authService.lastLoginError ??
+            'Email atau password salah';
         _isLoading = false;
       });
     }
@@ -91,7 +91,10 @@ class _LoginPageState extends State<LoginPage> {
                   controller: _emailController,
                   decoration: InputDecoration(
                     hintText: 'Email',
-                    prefixIcon: const Icon(Icons.email, color: Color(0xFFE5C97B)),
+                    prefixIcon: const Icon(
+                      Icons.email,
+                      color: Color(0xFFE5C97B),
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -114,10 +117,15 @@ class _LoginPageState extends State<LoginPage> {
                   obscureText: _obscurePassword,
                   decoration: InputDecoration(
                     hintText: 'Password',
-                    prefixIcon: const Icon(Icons.lock, color: Color(0xFFE5C97B)),
+                    prefixIcon: const Icon(
+                      Icons.lock,
+                      color: Color(0xFFE5C97B),
+                    ),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                        _obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
                         color: const Color(0xFFE5C97B),
                       ),
                       onPressed: () {
@@ -169,23 +177,23 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     child: _isLoading
                         ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF120D0B),
-                        ),
-                      ),
-                    )
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Color(0xFF120D0B),
+                              ),
+                            ),
+                          )
                         : const Text(
-                      'Login',
-                      style: TextStyle(
-                        color: Color(0xFF120D0B),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
+                            'Login',
+                            style: TextStyle(
+                              color: Color(0xFF120D0B),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -234,27 +242,33 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final _businessNameController = TextEditingController();
+  final _businessAddressController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _authService = AuthService();
   bool _isLoading = false;
   String? _errorMessage;
   String? _successMessage;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
-  String _selectedRole = 'kasir';
+  final String _selectedRole = 'kasir';
+  int _registerCooldownSeconds = 0;
+  Timer? _registerCooldownTimer;
 
   @override
   void dispose() {
     _businessNameController.dispose();
+    _businessAddressController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _registerCooldownTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _handleRegister() async {
+    if (_isLoading || _registerCooldownSeconds > 0) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -263,10 +277,12 @@ class _RegisterPageState extends State<RegisterPage> {
 
     final email = _emailController.text.trim();
     final businessName = _businessNameController.text.trim();
+    final businessAddress = _businessAddressController.text.trim();
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
     if (businessName.isEmpty ||
+        businessAddress.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
         confirmPassword.isEmpty) {
@@ -277,7 +293,8 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    if (!email.contains('@')) {
+    final emailRegex = RegExp(r"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+    if (!emailRegex.hasMatch(email)) {
       setState(() {
         _errorMessage = 'Email tidak valid';
         _isLoading = false;
@@ -301,30 +318,69 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    final success = await _authService.register(
+    final error = await SupabaseServices.authService.register(
       email,
       password,
       _selectedRole,
       businessName,
+      businessAddress,
     );
 
-    if (success) {
+    if (error == null) {
       setState(() {
         _successMessage = 'Akun berhasil dibuat. Silakan login.';
         _isLoading = false;
       });
-      
+
       await Future.delayed(const Duration(seconds: 2));
-      
+
       if (mounted) {
         Navigator.of(context).pop();
       }
     } else {
+      final isRateLimited =
+          error.toLowerCase().contains('rate') ||
+          error.toLowerCase().contains('limit') ||
+          error.toLowerCase().contains('terlalu banyak');
+
       setState(() {
-        _errorMessage = 'Email sudah terdaftar atau terjadi kesalahan';
+        _errorMessage = error;
         _isLoading = false;
       });
+
+      if (isRateLimited) {
+        _startRegisterCooldown();
+      }
     }
+  }
+
+  void _startRegisterCooldown() {
+    _registerCooldownTimer?.cancel();
+
+    setState(() {
+      _registerCooldownSeconds = 60;
+    });
+
+    _registerCooldownTimer = Timer.periodic(const Duration(seconds: 1), (
+      timer,
+    ) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_registerCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() {
+          _registerCooldownSeconds = 0;
+        });
+        return;
+      }
+
+      setState(() {
+        _registerCooldownSeconds--;
+      });
+    });
   }
 
   @override
@@ -373,12 +429,40 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
                 const SizedBox(height: 16),
 
+                // Business address field
+                TextField(
+                  controller: _businessAddressController,
+                  decoration: InputDecoration(
+                    hintText: 'Alamat Usaha',
+                    prefixIcon: const Icon(
+                      Icons.location_on,
+                      color: Color(0xFFE5C97B),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFF1A120E),
+                    hintStyle: const TextStyle(color: Color(0xFFA79B8D)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFF3A3330)),
+                    ),
+                  ),
+                  style: const TextStyle(color: Color(0xFFE5C97B)),
+                  textCapitalization: TextCapitalization.words,
+                ),
+                const SizedBox(height: 16),
+
                 // Email field
                 TextField(
                   controller: _emailController,
                   decoration: InputDecoration(
                     hintText: 'Email',
-                    prefixIcon: const Icon(Icons.email, color: Color(0xFFE5C97B)),
+                    prefixIcon: const Icon(
+                      Icons.email,
+                      color: Color(0xFFE5C97B),
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -401,10 +485,15 @@ class _RegisterPageState extends State<RegisterPage> {
                   obscureText: _obscurePassword,
                   decoration: InputDecoration(
                     hintText: 'Password',
-                    prefixIcon: const Icon(Icons.lock, color: Color(0xFFE5C97B)),
+                    prefixIcon: const Icon(
+                      Icons.lock,
+                      color: Color(0xFFE5C97B),
+                    ),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                        _obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
                         color: const Color(0xFFE5C97B),
                       ),
                       onPressed: () {
@@ -432,14 +521,22 @@ class _RegisterPageState extends State<RegisterPage> {
                   obscureText: _obscureConfirmPassword,
                   decoration: InputDecoration(
                     hintText: 'Konfirmasi Password',
-                    prefixIcon: const Icon(Icons.lock, color: Color(0xFFE5C97B)),
+                    prefixIcon: const Icon(
+                      Icons.lock,
+                      color: Color(0xFFE5C97B),
+                    ),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscureConfirmPassword ? Icons.visibility_off : Icons.visibility,
+                        _obscureConfirmPassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
                         color: const Color(0xFFE5C97B),
                       ),
                       onPressed: () {
-                        setState(() => _obscureConfirmPassword = !_obscureConfirmPassword);
+                        setState(
+                          () => _obscureConfirmPassword =
+                              !_obscureConfirmPassword,
+                        );
                       },
                     ),
                     border: OutlineInputBorder(
@@ -454,41 +551,6 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   ),
                   style: const TextStyle(color: Color(0xFFE5C97B)),
-                ),
-                const SizedBox(height: 16),
-
-                // Role field
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedRole,
-                  dropdownColor: const Color(0xFF1A120E),
-                  iconEnabledColor: const Color(0xFFE5C97B),
-                  items: const [
-                    DropdownMenuItem(value: 'kasir', child: Text('Kasir')),
-                    DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _selectedRole = value);
-                    }
-                  },
-                  style: const TextStyle(color: Color(0xFFE5C97B)),
-                  decoration: InputDecoration(
-                    hintText: 'Role',
-                    prefixIcon: const Icon(
-                      Icons.badge_outlined,
-                      color: Color(0xFFE5C97B),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    filled: true,
-                    fillColor: const Color(0xFF1A120E),
-                    hintStyle: const TextStyle(color: Color(0xFFA79B8D)),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Color(0xFF3A3330)),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 16),
 
@@ -528,7 +590,9 @@ class _RegisterPageState extends State<RegisterPage> {
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _isLoading ? null : _handleRegister,
+                    onPressed: (_isLoading || _registerCooldownSeconds > 0)
+                        ? null
+                        : _handleRegister,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFE5C97B),
                       shape: RoundedRectangleBorder(
@@ -537,23 +601,25 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                     child: _isLoading
                         ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF120D0B),
-                        ),
-                      ),
-                    )
-                        : const Text(
-                      'Daftar',
-                      style: TextStyle(
-                        color: Color(0xFF120D0B),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Color(0xFF120D0B),
+                              ),
+                            ),
+                          )
+                        : Text(
+                            _registerCooldownSeconds > 0
+                                ? 'Tunggu ${_registerCooldownSeconds}s'
+                                : 'Daftar',
+                            style: const TextStyle(
+                              color: Color(0xFF120D0B),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
                   ),
                 ),
               ],
